@@ -1,0 +1,73 @@
+name: 流感周报同步与发布
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 1 * * *'
+    - cron: '23 12 * * 4,5'
+  workflow_dispatch:
+    inputs:
+      backfill:
+        description: 补查历史周报
+        type: boolean
+        default: false
+
+concurrency:
+  group: flu-weekly-pages
+  cancel-in-progress: false
+permissions:
+  contents: read
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --only-binary=:all: pypdfium2==5.13.0
+      - run: python -m unittest -q
+      - name: 检查新一期并补齐遗漏
+        if: github.event_name != 'push'
+        run: python -u sync.py --verify-latest ${{ inputs.backfill && '--backfill' || '' }}
+      - name: 校验快照和页面
+        run: |
+          python sync.py --check
+          node --check web/app.js
+          node --check web/sw.js
+          test -f web/index.html
+          test -f web/manifest.webmanifest
+      - name: 保存新增周报
+        run: |
+          if ! git diff --quiet -- web/weeks.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add web/weeks.json
+            git commit -m '更新已核验的流感监测周报'
+            git push origin HEAD:main
+          fi
+      - name: 根据界面文件内容生成离线缓存版本
+        run: |
+          version=$(sha256sum web/*.html web/*.js web/*.css web/*.png web/*.webmanifest | sha256sum | cut -c1-16)
+          sed -i "s/'-v2'/'-$version'/" web/sw.js
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: web
+  publish:
+    needs: snapshot
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment

@@ -104,7 +104,7 @@ def save(rows, path=DATA):
     tmp.replace(path)
 
 
-def update(rows, backfill=False):
+def update(rows, backfill=False, verify_latest=False):
     check(rows)
     known = {(r["year"], r["week"]): r for r in rows}
     pages = list(SOURCES)
@@ -123,6 +123,8 @@ def update(rows, backfill=False):
             print(f"目录暂不可用 {page} · {exc}", flush=True)
     if not available:
         raise RuntimeError("所有目录均不可用，保留已发布版本")
+    if max(available) < max(known):
+        raise RuntimeError("可用目录落后于已发布周报，无法确认是否有更新")
 
     # Look at new weeks first. If one report is unavailable, retry it on later runs.
     failed = []
@@ -130,15 +132,16 @@ def update(rows, backfill=False):
         if key < (2023, 14):
             continue
         previous = known.get(key)
-        if previous and previous["proof"] == "pdf":
+        if previous and previous["proof"] == "pdf" and not (verify_latest and key == max(available)):
             continue
         for url in dict.fromkeys(available[key]):
             try:
                 candidate = report(url, *key)
-                if previous and previous["proof"] == "reviewed":
+                if previous and previous["proof"] in ("reviewed", "pdf"):
                     if any(candidate[d] != previous[d] for d in ("south", "north")):
                         raise ValueError("与已核验原文冲突")
-                known[key] = candidate
+                if not previous or previous["proof"] != "pdf":
+                    known[key] = candidate
                 print("核验通过", key, url, flush=True)
                 break
             except Exception as exc:
@@ -149,7 +152,7 @@ def update(rows, backfill=False):
     check(result)
     if failed:
         print("待复查期次", failed)
-    if max(known) < max(available):
+    if max(known) < max(available) or max(available) in failed:
         raise RuntimeError("新一期尚未通过核验，保留上一版")
     return result
 
@@ -158,11 +161,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true", help="只验证已生成数据")
     parser.add_argument("--backfill", action="store_true", help="额外读取历史目录")
+    parser.add_argument("--verify-latest", action="store_true", help="重新下载并核对最新一期")
     args = parser.parse_args()
     rows = json.loads(DATA.read_text(encoding="utf-8"))
     check(rows)
     if not args.check:
-        updated = update(rows, args.backfill)
+        updated = update(rows, args.backfill, args.verify_latest)
         if updated != rows:
             save(updated)
             rows = updated

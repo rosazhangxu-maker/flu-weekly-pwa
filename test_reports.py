@@ -55,3 +55,46 @@ class WeeklyReports(unittest.TestCase):
             url = sync.catalog(SOURCES[0])[(2026, 47)]
             sync.report(url, 2026, 47)
             parse.assert_called_once_with(b"bytes", 2026, 47, SOURCES[0] + "202611/t.htm")
+
+    def test_stale_mirror_and_newest_recheck(self):
+        current = parse_text(SAMPLE, 2026, 47, SOURCES[0])
+        with patch("sync.catalog", return_value={(2026, 46): SOURCES[0]}):
+            with self.assertRaisesRegex(RuntimeError, "目录落后"):
+                update([current])
+        with patch("sync.catalog", return_value={(2026, 47): SOURCES[1]}):
+            with patch("sync.report", return_value=dict(current, url=SOURCES[1])) as fetch:
+                self.assertEqual(update([current], verify_latest=True), [current])
+                fetch.assert_called_once()
+            revised = parse_text(SAMPLE.replace("4.9%", "5.0%"), 2026, 47, SOURCES[1])
+            with patch("sync.report", return_value=revised):
+                with self.assertRaises(RuntimeError):
+                    update([current], verify_latest=True)
+
+    def test_fallback(self):
+        current = parse_text(SAMPLE, 2026, 47, SOURCES[0])
+        with patch("sync.catalog", side_effect=[OSError("timeout"), {(2026, 47): SOURCES[1]}, {}]):
+            with patch("sync.report", return_value=current):
+                self.assertEqual(update([current], verify_latest=True), [current])
+
+    def test_publisher(self):
+        import publish
+        import base64
+        rows = json.loads(DATA.read_text())
+        with patch("publish.github", return_value={"commit": {"sha": "test"}}) as api:
+            publish.publish("gh-pages", rows, rows, "original")
+            api.assert_not_called()
+            with self.assertRaises(ValueError):
+                publish.publish("gh-pages", rows[:-1], rows, "original")
+            api.assert_not_called()
+            publish.publish("gh-pages", rows, rows[:-1], "original")
+            path, body = api.call_args.args
+            self.assertEqual(path, "contents/weeks.json")
+            self.assertEqual(body["branch"], "gh-pages")
+            self.assertEqual(body["sha"], "original")
+            self.assertEqual(json.loads(base64.b64decode(body["content"])), rows)
+
+    def test_cloud_switch(self):
+        import publish
+        with patch("publish.github", return_value={"build_type": "workflow"}) as api:
+            publish.main()
+            api.assert_called_once_with("pages")
