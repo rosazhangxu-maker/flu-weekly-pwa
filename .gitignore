@@ -1,0 +1,7 @@
+__pycache__/
+.DS_Store
+*.tmp
+*.pdf
+.venv/
+node_modules/
+.env*

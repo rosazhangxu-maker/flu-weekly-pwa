@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f4f7fa">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="流感周报">
+  <meta name="description" content="按周查看南北方的流感活动指数、哨点数据和历年趋势。">
+  <meta name="robots" content="noindex,nofollow">
+  <title>流感周报 · 中国流感活动指数</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icon-180.png">
+  <link rel="icon" href="./icon-192.png">
+  <link rel="stylesheet" href="./style.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><img src="./icon-192.png" width="32" height="32" alt="">流感周报</div>
+    <div class="actions">
+      <button id="install" aria-label="安装到主屏幕"><svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M10 18h4M12 6v8m-3-3 3 3 3-3"/></svg><span>安装</span></button>
+      <button id="share" aria-label="分享周报"><svg viewBox="0 0 24 24"><path d="M8 9H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-2M12 14V2m-4 4 4-4 4 4"/></svg><span>分享</span></button>
+    </div>
+  </header>
+  <main>
+    <div id="notice" role="status" hidden></div>
+    <div id="loading" role="status">正在读取周报…</div>
+    <div id="content" hidden>
+      <section aria-labelledby="title">
+        <div class="headline">
+          <h1 id="title">中国流感活动指数</h1>
+          <label class="picker">
+            <select id="weeks" aria-label="查看其他监测周"></select>
+            <svg viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg>
+          </label>
+        </div>
+        <div class="period">
+          <span id="dates"></span>
+          <button id="latest" hidden>回到最新一期</button>
+          <button class="help" id="how">指数怎么看<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="8"/><path d="M10 9v5m0-9v.5"/></svg></button>
+        </div>
+        <div class="regions" id="regions"></div>
+        <p id="summary"></p>
+      </section>
+      <section class="panel" aria-labelledby="trends">
+        <div class="chartHead">
+          <h2 id="trends">近四个流行季</h2>
+          <div class="switch" role="group" aria-label="趋势地区">
+            <button data-area="south" aria-pressed="true">南方</button><button data-area="north" aria-pressed="false">北方</button>
+          </div>
+        </div>
+        <div id="legend" aria-label="显示或隐藏流行季"></div>
+        <div id="plot" role="slider" tabindex="0" aria-label="拖动查看各季同周指数" aria-valuemin="0"></div>
+        <div id="reading" aria-live="polite"></div>
+        <div class="chartNote">第 14 周至次年第 13 周 · 缺报处留空</div>
+      </section>
+      <details id="recent">
+        <summary>近 8 周数据</summary>
+        <table>
+          <thead><tr><th scope="col">监测周</th><th scope="col">南方指数</th><th scope="col">北方指数</th><th scope="col">周报</th></tr></thead>
+          <tbody id="history"></tbody>
+        </table>
+      </details>
+      <details id="method">
+        <summary>指数算法与强度分级</summary>
+        <div class="notes">
+          <h3>流感活动指数 = ILI% × 流感病毒阳性率</h3>
+          <p>ILI% 是哨点医院门急诊就诊中，流感样病例所占的比例。阳性率是这些病例的送检样本中，检出流感病毒的比例。</p>
+          <p id="example"></p>
+          <p>两项数值都按周报当期刊出的百分数取值。指数四舍五入保留一位小数，周变化以两周显示值相减。去年同期取上一年同一周，后期报告可能修订往期数据。</p>
+          <h3>本应用的参考分档</h3>
+          <table>
+            <thead><tr><th>地区</th><th>低</th><th>中</th><th>高</th><th>极高</th></tr></thead>
+            <tbody><tr><th>南方</th><td>＜100</td><td>≥100</td><td>≥300</td><td>＞500</td></tr>
+            <tr><th>北方</th><td>＜50</td><td>≥50</td><td>≥200</td><td>＞350</td></tr></tbody>
+          </table>
+          <p>按满足条件的最高档显示。分档参考 drpei 公开图示，仅用于本页的趋势比较。各区域分档不同，适合看同一区域随时间的变化。</p>
+          <h3>哨点数据能说明什么？</h3>
+          <p>固定哨点连续监测有助于观察流感活动的变化。未就医的人不在这些就诊记录里，就医习惯和采样方式也会影响结果。指数无法告诉我们个人感染概率或全国感染人数。</p>
+        </div>
+      </details>
+      <details id="sources">
+        <summary>数据来源与核验</summary>
+        <div class="notes">
+          <p id="evidence"></p>
+          <p id="coverage"></p>
+          <p><a href="https://ivdc.chinacdc.cn/cnic/zyzx/lgzb/" target="_blank" rel="noopener">国家流感中心</a>、<a href="https://www.chinacdc.cn/jksj/jksj04_14249/" target="_blank" rel="noopener">中国疾控中心</a>发布《中国流感监测周报》，部分原文来自<a href="https://www.cpma.org.cn/zhyfyxh/jksj06/new_list.shtml" target="_blank" rel="noopener">中华预防医学会转载</a>。监测范围不含港澳台。</p>
+        </div>
+      </details>
+      <footer><a id="original" target="_blank" rel="noopener">查看本期原文</a><span>基于公开数据估算 · 仅供趋势参考</span></footer>
+    </div>
+  </main>
+  <dialog id="instructions" aria-labelledby="dialogTitle">
+    <form method="dialog"><button aria-label="关闭" class="close">×</button></form>
+    <h2 id="dialogTitle">添加到主屏幕</h2>
+    <div id="guide">
+      <p><b>iPhone</b><br>在 Safari 打开此页，点“分享”，选择“添加到主屏幕”，如有“作为网页 App 打开”选项，请开启后点“添加”。</p>
+      <p><b>安卓</b><br>在 Chrome 打开此页，点右上角菜单，选择“添加到主屏幕”或“安装应用”。</p>
+      <p>从微信收到链接时，先选择“在浏览器打开”。联网打开一次后，断网时也能查看已保存的周报。</p>
+    </div>
+    <div id="shareLink" hidden><p>复制链接后发给家人</p><input readonly aria-label="周报链接"></div>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>
