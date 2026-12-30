@@ -83,10 +83,10 @@ function card(name) {
   const lastYear = weekMap.get((current.year - 1) + 'W' + current.week)?.[name].index;
   const [band, style] = level(name, index);
   const rows = [['较上周', delta(index, previous)], ['去年同期', lastYear == null ? '暂无' : fixed(lastYear)],
-    ['流感样病例占比', ili + '%'], ['流感阳性率', rate + '%']];
+    ['流感样占比', ili + '%'], ['流感阳性率', rate + '%']];
   return `<article class="${name}">
     <div class="cardHead"><h2>${labels[name]}省份</h2><span class="band ${style}">${band}强度</span></div>
-    <div class="keyValue"><strong>${fixed(index)}</strong>${miniChart(name)}</div>
+    <div class="keyValue"><strong>${fixed(index)}</strong><div class="spark"><small>近 8 周</small>${miniChart(name)}</div></div>
     <dl>${rows.map(([term, value]) => '<div><dt>' + term + '</dt><dd>' + value + '</dd></div>').join('')}</dl>
   </article>`;
 }
@@ -120,6 +120,9 @@ function showReport(row) {
     `<tr><th>${shortDay(isoDay(row.end,-7*i))}</th><td colspan="3">缺报</td></tr>`).join('');
   byId('evidence').textContent = row.proof === 'archive' ? '本期为历史数据，原始报告待复核。' :
     `本期按报告正文和表 1 核验。南方送检 ${s.tests} 份，阳性 ${s.positives} 份。北方送检 ${row.north.tests} 份，阳性 ${row.north.positives} 份。`;
+  if (weekId(row) === '2024W26' && row.proof === 'reviewed') {
+    byId('evidence').textContent += ' 本期概要标注 6 月 29 日，封面和正文监测区间均为 6 月 24 日至 30 日，按后者归周。';
+  }
   byId('coverage').textContent = `已收录 ${reports.length} 周，其中 ${reports.filter(r => r.proof !== 'archive').length} 周已对照原文。最早记录截至 ${reports[0].end}。缺失、存在冲突的周次留空，历史归档在图表读数处标示。`;
   draw();
 }
@@ -185,7 +188,7 @@ function draw() {
       fragments.push(`<circle cx="${x(selected)}" cy="${y(row[area].index)}" r="${i===0?5:3.7}" fill="${colors[i]}" stroke="white" stroke-width="1.7"/>`);
     }
     const value = row ? fixed(row[area].index) + (row.proof==='archive' ? '*' : '') : '—';
-    readings.unshift(`<span style="--line:${colors[i]}">${i ? seasons[i] : '本季'} <b>${value}</b></span>`);
+    readings.unshift(`<span style="--line:${colors[i]}">${i ? seasons[i]+(selectedWeek < 14 ? 1 : 0) : '本季'} <b>${value}</b></span>`);
   }
   plot.innerHTML = `<svg viewBox="0 0 ${width} ${height}" aria-hidden="true">${fragments.join('')}</svg>`;
   plot.setAttribute('aria-valuenow',selected);
@@ -264,7 +267,7 @@ function notice() {
 }
 
 function accept(rows) {
-  if (!Array.isArray(rows) || !rows.length || rows.some((r,i) =>
+  if (!Array.isArray(rows) || !rows.length || rows.at(-1)?.proof === 'archive' || rows.some((r,i) =>
     !Number.isInteger(r.year) || !Number.isInteger(r.week) || r.week < 1 || r.week > 53 ||
     !/^\d{4}-\d{2}-\d{2}$/.test(r.end) || !Number.isFinite(Date.parse(r.end)) ||
     (i && r.end <= rows[i-1].end) ||
@@ -272,7 +275,9 @@ function accept(rows) {
     !['pdf','archive','reviewed'].includes(r.proof) ||
     ['south','north'].some(name => {
       const v = r[name];
-      return !v || ![v.ili,v.rate,v.index].every(Number.isFinite) || Math.abs(v.ili*v.rate - v.index) > .050001;
+      return !v || ![v.ili,v.rate,v.index].every(Number.isFinite) ||
+        v.ili < 0 || v.ili > 100 || v.rate < 0 || v.rate > 100 ||
+        Math.abs(v.ili*v.rate - v.index) > .050001;
     })
   )) throw new Error('周报内容不完整');
   if (reports.length && rows.at(-1).end < reports.at(-1).end) throw new Error('旧版数据');

@@ -1,5 +1,5 @@
 const prefix = 'flu-shell-' + self.registration.scope;
-const version = prefix + '-v1';
+const version = prefix + '-v2';
 const shell = ['./','./index.html','./style.css','./app.js','./manifest.webmanifest',
   './icon-192.png','./icon-180.png','./icon-512.png','./icon-maskable.png'];
 const urls = new Set(shell.map(path => new URL(path, self.registration.scope).href));
