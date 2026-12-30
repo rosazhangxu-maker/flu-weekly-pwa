@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import subprocess
 import tempfile
+import time
 
 from sync import CHINA, check, save, update
 
@@ -16,9 +17,15 @@ def github(resource, payload=None):
     command = ["gh", "api", "--hostname", "github.com", "repos/" + REPO + "/" + resource]
     if payload is not None:
         command += ["--method", "PUT", "--input", "-"]
-    result = subprocess.run(command, input=json.dumps(payload) if payload else None,
-                            text=True, check=True, stdout=subprocess.PIPE, timeout=90)
-    return json.loads(result.stdout)
+    for attempt in range(3):
+        try:
+            result = subprocess.run(command, input=json.dumps(payload) if payload else None,
+                                    text=True, check=True, stdout=subprocess.PIPE, timeout=90)
+            return json.loads(result.stdout)
+        except (subprocess.SubprocessError, json.JSONDecodeError):
+            if payload is not None or attempt == 2:
+                raise
+            time.sleep(3 * (attempt + 1))
 
 
 def snapshot(branch):
